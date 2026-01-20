@@ -100,11 +100,11 @@ export class RouletteRenderer {
     this.ctx.save();
     this.ctx.translate(this.centerX, this.centerY);
 
-    // Triangle pointer pointing down
+    // Inverted triangle pointer pointing down (toward wheel)
     this.ctx.beginPath();
-    this.ctx.moveTo(0, -this.radius - 10);
-    this.ctx.lineTo(-20, -this.radius + 10);
-    this.ctx.lineTo(20, -this.radius + 10);
+    this.ctx.moveTo(0, -this.radius + 15); // Point at bottom (toward wheel)
+    this.ctx.lineTo(-20, -this.radius - 15); // Top left
+    this.ctx.lineTo(20, -this.radius - 15); // Top right
     this.ctx.closePath();
 
     this.ctx.fillStyle = '#ff0000';
@@ -135,7 +135,7 @@ export class RouletteRenderer {
   }
 
   // Draw zoomed view of the winning area
-  drawZoomedView(items: RouletteItem[], rotation: number, zoomLevel: number = 3) {
+  drawZoomedView(items: RouletteItem[], rotation: number, zoomLevel: number = 2.5) {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
     // Draw dark background
@@ -143,66 +143,63 @@ export class RouletteRenderer {
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
     const anglePerItem = (Math.PI * 2) / items.length;
-
-    // Draw only segments near the top
     const zoomedRadius = this.radius * zoomLevel;
 
-    this.ctx.save();
-    this.ctx.translate(this.centerX, this.centerY);
+    // Move the center down so only the top edge of the wheel is visible
+    // This makes the winning pointer area fill most of the screen
+    const offsetY = zoomedRadius * 0.65; // Push center down to show top edge
 
+    this.ctx.save();
+    this.ctx.translate(this.centerX, this.centerY + offsetY);
+
+    // Draw all segments
     items.forEach((item, index) => {
       const startAngle = rotation + index * anglePerItem - Math.PI / 2;
       const endAngle = startAngle + anglePerItem;
-      const midAngle = startAngle + anglePerItem / 2;
 
-      // Only draw segments that are near the top (within ±60 degrees)
-      const angleDiff = Math.abs(((midAngle - (-Math.PI / 2) + Math.PI) % (Math.PI * 2)) - Math.PI);
+      // Draw segment
+      this.ctx.beginPath();
+      this.ctx.moveTo(0, 0);
+      this.ctx.arc(0, 0, zoomedRadius, startAngle, endAngle);
+      this.ctx.closePath();
+      this.ctx.fillStyle = item.color;
+      this.ctx.fill();
 
-      if (angleDiff < Math.PI / 3) {
-        // Draw segment
-        this.ctx.beginPath();
-        this.ctx.moveTo(0, 0);
-        this.ctx.arc(0, 0, zoomedRadius, startAngle, endAngle);
-        this.ctx.closePath();
-        this.ctx.fillStyle = item.color;
-        this.ctx.fill();
+      // Draw border
+      this.ctx.strokeStyle = '#ffffff';
+      this.ctx.lineWidth = 4;
+      this.ctx.stroke();
 
-        // Draw border
-        this.ctx.strokeStyle = '#ffffff';
-        this.ctx.lineWidth = 4;
-        this.ctx.stroke();
+      // Draw text
+      this.ctx.save();
+      this.ctx.rotate(startAngle + anglePerItem / 2);
+      this.ctx.textAlign = 'center';
+      this.ctx.textBaseline = 'middle';
 
-        // Draw text
-        this.ctx.save();
-        this.ctx.rotate(startAngle + anglePerItem / 2);
-        this.ctx.textAlign = 'center';
-        this.ctx.textBaseline = 'middle';
+      const fontSize = Math.max(24, 42);
+      this.ctx.font = `bold ${fontSize}px sans-serif`;
+      this.ctx.fillStyle = '#ffffff';
+      this.ctx.strokeStyle = '#000000';
+      this.ctx.lineWidth = 5;
 
-        const fontSize = Math.max(20, 36);
-        this.ctx.font = `bold ${fontSize}px sans-serif`;
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.strokeStyle = '#000000';
-        this.ctx.lineWidth = 4;
+      const textRadius = zoomedRadius * 0.7;
+      this.ctx.strokeText(item.label, textRadius, 0);
+      this.ctx.fillText(item.label, textRadius, 0);
 
-        const textRadius = zoomedRadius * 0.7;
-        this.ctx.strokeText(item.label, textRadius, 0);
-        this.ctx.fillText(item.label, textRadius, 0);
-
-        this.ctx.restore();
-      }
+      this.ctx.restore();
     });
 
     this.ctx.restore();
 
-    // Draw pointer
+    // Draw pointer at the original position (top of screen)
     this.ctx.save();
-    this.ctx.translate(this.centerX, this.centerY);
+    this.ctx.translate(this.centerX, this.centerY + offsetY);
 
-    // Larger triangle pointer
+    // Larger inverted triangle pointer
     this.ctx.beginPath();
-    this.ctx.moveTo(0, -zoomedRadius - 20);
-    this.ctx.lineTo(-30, -zoomedRadius + 20);
-    this.ctx.lineTo(30, -zoomedRadius + 20);
+    this.ctx.moveTo(0, -zoomedRadius + 25); // Point at bottom (toward wheel)
+    this.ctx.lineTo(-35, -zoomedRadius - 25); // Top left
+    this.ctx.lineTo(35, -zoomedRadius - 25); // Top right
     this.ctx.closePath();
 
     this.ctx.fillStyle = '#ff0000';
@@ -215,9 +212,9 @@ export class RouletteRenderer {
 
     // Draw "확대 보기 중..." text
     this.ctx.fillStyle = '#ffffff';
-    this.ctx.font = 'bold 24px sans-serif';
+    this.ctx.font = 'bold 28px sans-serif';
     this.ctx.textAlign = 'center';
-    this.ctx.fillText('확대 보기 중...', this.centerX, 40);
+    this.ctx.fillText('🔍 확대 보기 중...', this.centerX, 50);
   }
 
   getWinningItem(items: RouletteItem[], rotation: number): RouletteItem | null {
