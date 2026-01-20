@@ -186,10 +186,10 @@ function App() {
       <div className="container mx-auto px-4 py-8 max-w-7xl">
         <header className="text-center mb-8">
           <h1 className="text-5xl font-bold text-gray-800 dark:text-white mb-2">
-            🎲 Marble Roulette
+            🎲 구슬 룰렛
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            Fast, fair, and fun random selection for 10-1000+ participants
+            10~1000명 이상을 빠르고 공정하게 추첨하는 재미있는 룰렛
           </p>
         </header>
 
@@ -208,8 +208,8 @@ function App() {
           <div className="lg:col-span-2 space-y-6">
             <MarbleDisplay
               participants={participants}
-              isRunning={isRunning}
               highlightedIndex={highlightedIndex}
+              mapType={settings.mapType}
             />
 
             {/* Control Panel */}
@@ -233,7 +233,7 @@ function App() {
         {winner && (
           <div className="mt-8 text-center">
             <div className="inline-block bg-gradient-to-r from-yellow-400 to-orange-500 text-white px-8 py-4 rounded-lg shadow-lg">
-              <p className="text-sm font-semibold mb-1">🏆 WINNER 🏆</p>
+              <p className="text-sm font-semibold mb-1">🏆 당첨자 🏆</p>
               <p className="text-3xl font-bold">{winner.name}</p>
             </div>
           </div>

@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS: RouletteSettings = {
   effectType: 'confetti',
   darkMode: false,
   autoSave: true,
+  mapType: 'classic',
 };
 
 export function saveSettings(settings: RouletteSettings): void {

@@ -51,7 +51,7 @@ export function EffectsOverlay({ show, effectType, winnerName }: EffectsOverlayP
                 repeat: Infinity,
               }}
             >
-              🎉 Winner! 🎉
+              🎉 당첨! 🎉
             </motion.h2>
             <p className="text-2xl mt-4 text-center font-semibold">{winnerName}</p>
           </div>
