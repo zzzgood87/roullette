@@ -1,73 +1,48 @@
-# React + TypeScript + Vite
+# 🎲 구슬 룰렛 (Marble Roulette)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+물리 엔진 기반의 공정한 추첨 시스템입니다.
 
-Currently, two official plugins are available:
+## 주요 기능
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+### 핵심 기능
+- ✅ **물리 시뮬레이션**: planck.js (Box2D) 기반의 실시간 물리 엔진
+- ✅ **가중치 시스템**: 참가자별 당첨 확률 조정 가능
+- ✅ **점프 기능**: "N개 남을 때까지 건너뛰기" - 점수 기반으로 상위 N명 선정
+- ✅ **OBS 오버레이**: `/overlay` 경로로 방송 오버레이 지원
+- ✅ **투명 배경**: `?transparent=1` 쿼리 파라미터로 투명 배경 활성화
+- ✅ **히스토리**: 최근 20개 결과 자동 저장
+- ✅ **이미지 저장**: 결과를 PNG로 다운로드
 
-## React Compiler
+### 성능 최적화
+- 데스크톱: 최대 300개 구슬
+- 모바일: 최대 150개 구슬
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 로컬 실행
 
-## Expanding the ESLint configuration
+```bash
+# 의존성 설치
+npm install
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+# 개발 서버 실행
+npm run dev
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+# 프로덕션 빌드
+npm run build
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Vercel 배포
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+```bash
+# Git 커밋
+git add .
+git commit -m "Deploy marble roulette"
+git push
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+# Vercel 배포
+npm install -g vercel
+vercel
 ```
+
+## 라이선스
+
+MIT

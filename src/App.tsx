@@ -1,248 +1,307 @@
-import { useState, useEffect, useCallback } from 'react';
-import { ParticipantInput } from './components/ParticipantInput';
-import { MarbleDisplay } from './components/MarbleDisplay';
-import { ControlPanel } from './components/ControlPanel';
-import { EffectsOverlay } from './components/EffectsOverlay';
-import { ThemeToggle } from './components/ThemeToggle';
-import type { Participant, RouletteSettings } from './types';
-import { parseParticipants, shuffleArray, selectWeightedRandom } from './utils/parser';
-import { loadSettings, saveSettings, loadLastInput, saveLastInput } from './utils/storage';
+import { useState, useRef, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, useSearchParams } from 'react-router-dom';
+import { InputPanel } from './ui/InputPanel';
+import { Controls } from './ui/Controls';
+import { OverlayView } from './ui/OverlayView';
+import { PhysicsEngine } from './engine/physics';
+import { Renderer } from './engine/render';
+import { getPhaseForAliveCount, getTimeScaleForPhase } from './engine/scoring';
+import type { Candidate, GameState } from './engine/types';
 
-function App() {
-  const [inputText, setInputText] = useState('');
-  const [participants, setParticipants] = useState<Participant[]>([]);
-  const [settings, setSettings] = useState<RouletteSettings>(loadSettings());
-  const [isRunning, setIsRunning] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState<number | undefined>();
-  const [winner, setWinner] = useState<Participant | null>(null);
-  const [showWinner, setShowWinner] = useState(false);
+function MainView() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<PhysicsEngine | null>(null);
+  const rendererRef = useRef<Renderer | null>(null);
+  const animationRef = useRef<number | undefined>(undefined);
 
-  // Load saved input on mount
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [seed, setSeed] = useState(Date.now());
+  const [gameState, setGameState] = useState<GameState>({
+    phase: 'idle',
+    currentPhase: 'A',
+    balls: [],
+    winner: null,
+    seed,
+  });
+  const [candidatePreview, setCandidatePreview] = useState(true);
+
   useEffect(() => {
-    const savedInput = loadLastInput();
-    if (savedInput) {
-      setInputText(savedInput);
-    }
+    if (!canvasRef.current) return;
+
+    const bounds = { width: 800, height: 1000 };
+    const renderer = new Renderer(canvasRef.current, bounds.width, bounds.height);
+    rendererRef.current = renderer;
+
+    window.addEventListener('resize', () => renderer.updateCanvasSize());
+    return () => window.removeEventListener('resize', () => renderer.updateCanvasSize());
   }, []);
 
-  // Apply dark mode
-  useEffect(() => {
-    if (settings.darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+  const handleStart = () => {
+    if (candidates.length === 0 || !canvasRef.current) return;
+
+    // Initialize engine
+    const engine = new PhysicsEngine();
+    const balls = engine.createBalls(candidates, seed);
+
+    engineRef.current = engine;
+
+    setGameState({
+      phase: 'running',
+      currentPhase: 'A',
+      balls,
+      winner: null,
+      seed,
+    });
+
+    // Save session for overlay
+    localStorage.setItem('roulette-session', JSON.stringify({ candidates, seed }));
+
+    // Start game loop
+    gameLoop();
+  };
+
+  const gameLoop = () => {
+    if (!engineRef.current || !rendererRef.current) return;
+
+    const aliveBalls = engineRef.current.getAliveBalls();
+    const aliveCount = aliveBalls.length;
+
+    if (aliveCount === 0) return;
+
+    const currentPhase = getPhaseForAliveCount(aliveCount);
+    const timeScale = getTimeScaleForPhase(currentPhase);
+
+    setGameState(prev => ({ ...prev, currentPhase, balls: aliveBalls }));
+
+    engineRef.current.step(1/60, timeScale);
+    rendererRef.current.renderFrame(engineRef.current, currentPhase, false);
+
+    // Check for winner
+    const winner = engineRef.current.getWinner();
+    if (winner && !gameState.winner) {
+      setGameState(prev => ({ ...prev, phase: 'finished', winner }));
+      rendererRef.current?.renderWinner(winner, false);
+
+      // Save to history
+      saveToHistory(winner.name, seed, aliveBalls.length);
+      return;
     }
-  }, [settings.darkMode]);
 
-  // Save settings when changed
-  useEffect(() => {
-    saveSettings(settings);
-  }, [settings]);
-
-  // Save input when changed (if auto-save enabled)
-  useEffect(() => {
-    if (settings.autoSave && inputText) {
-      saveLastInput(inputText);
+    if (gameState.phase === 'running') {
+      animationRef.current = requestAnimationFrame(gameLoop);
     }
-  }, [inputText, settings.autoSave]);
+  };
 
-  const handleParse = useCallback(() => {
-    const parsed = parseParticipants(inputText);
-    setParticipants(parsed);
-    setWinner(null);
-    setShowWinner(false);
-  }, [inputText]);
+  const handlePause = () => {
+    if (animationRef.current) {
+      cancelAnimationFrame(animationRef.current);
+    }
+    setGameState(prev => ({ ...prev, phase: 'paused' }));
+  };
 
-  const handleShuffle = useCallback(() => {
-    setParticipants((prev) => shuffleArray(prev));
-  }, []);
+  const handleReset = () => {
+    if (animationRef.current) {
+      cancelAnimationFrame(animationRef.current);
+    }
 
-  const handleReset = useCallback(() => {
-    setParticipants((prev) =>
-      prev.map((p) => ({ ...p, eliminated: false }))
-    );
-    setWinner(null);
-    setShowWinner(false);
-    setIsRunning(false);
-    setIsPaused(false);
-    setHighlightedIndex(undefined);
-  }, []);
+    engineRef.current?.reset();
+    rendererRef.current?.clear(false);
 
-  const getAnimationDelay = useCallback(() => {
-    const delays = { slow: 800, medium: 400, fast: 150 };
-    return delays[settings.animationSpeed];
-  }, [settings.animationSpeed]);
+    setGameState({
+      phase: 'idle',
+      currentPhase: 'A',
+      balls: [],
+      winner: null,
+      seed: Date.now(),
+    });
+  };
 
-  const eliminateOne = useCallback(async () => {
-    const activeCount = participants.filter((p) => !p.eliminated).length;
-    if (activeCount <= 1) {
-      // Found winner
-      const winnerParticipant = participants.find((p) => !p.eliminated);
-      if (winnerParticipant) {
-        setWinner(winnerParticipant);
-        setShowWinner(true);
-        setIsRunning(false);
+  const handleShuffle = () => {
+    setSeed(Date.now());
+  };
 
-        // Hide winner overlay after 5 seconds
-        setTimeout(() => {
-          setShowWinner(false);
-        }, 5000);
+  const handleJump = (targetCount: number) => {
+    if (!engineRef.current) return;
+
+    // Pause current animation
+    if (animationRef.current) {
+      cancelAnimationFrame(animationRef.current);
+    }
+
+    // Jump to top N
+    const survivors = engineRef.current.jumpToTopN(targetCount, seed);
+
+    setGameState(prev => ({
+      ...prev,
+      balls: survivors,
+      currentPhase: getPhaseForAliveCount(survivors.length),
+    }));
+
+    // Resume game loop
+    setTimeout(() => {
+      if (gameState.phase === 'running') {
+        gameLoop();
       }
-      return;
-    }
+    }, 600);
+  };
 
-    const eliminatedIndex = selectWeightedRandom(participants);
-    if (eliminatedIndex === -1) return;
+  const handleDownload = () => {
+    rendererRef.current?.downloadAsImage();
+  };
 
-    // Highlight the marble
-    setHighlightedIndex(eliminatedIndex);
+  const handleTogglePreview = () => {
+    setCandidatePreview(prev => !prev);
+  };
 
-    // Wait for animation
-    await new Promise((resolve) => setTimeout(resolve, getAnimationDelay()));
-
-    // Eliminate it
-    setParticipants((prev) =>
-      prev.map((p, idx) =>
-        idx === eliminatedIndex ? { ...p, eliminated: true } : p
-      )
-    );
-
-    setHighlightedIndex(undefined);
-
-    // Small delay before next elimination
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }, [participants, getAnimationDelay]);
-
-  const handleStart = useCallback(async () => {
-    if (isPaused) {
-      setIsPaused(false);
-      setIsRunning(true);
-      return;
-    }
-
-    setIsRunning(true);
-    setIsPaused(false);
-  }, [isPaused]);
-
-  const handlePause = useCallback(() => {
-    setIsPaused(true);
-    setIsRunning(false);
-  }, []);
-
-  const handleSkip = useCallback(() => {
-    const activeCount = participants.filter((p) => !p.eliminated).length;
-    const toEliminate = activeCount - settings.skipToRemaining;
-
-    if (toEliminate <= 0) return;
-
-    // Eliminate multiple at once
-    const activeIndices = participants
-      .map((p, idx) => (p.eliminated ? -1 : idx))
-      .filter((idx) => idx !== -1);
-
-    // Shuffle and take the first N to eliminate
-    const shuffled = shuffleArray(activeIndices);
-    const toEliminateIndices = new Set(shuffled.slice(0, toEliminate));
-
-    setParticipants((prev) =>
-      prev.map((p, idx) =>
-        toEliminateIndices.has(idx) ? { ...p, eliminated: true } : p
-      )
-    );
-  }, [participants, settings.skipToRemaining]);
-
-  // Auto-run elimination loop
   useEffect(() => {
-    if (!isRunning || isPaused) return;
-
-    const activeCount = participants.filter((p) => !p.eliminated).length;
-    if (activeCount <= 1) {
-      setIsRunning(false);
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      eliminateOne();
-    }, 100);
-
-    return () => clearTimeout(timer);
-  }, [isRunning, isPaused, participants, eliminateOne]);
-
-  const handleSettingsChange = useCallback((newSettings: Partial<RouletteSettings>) => {
-    setSettings((prev) => ({ ...prev, ...newSettings }));
+    return () => {
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+      }
+    };
   }, []);
 
-  const activeCount = participants.filter((p) => !p.eliminated).length;
-  const canSkip = activeCount > settings.skipToRemaining;
+  const aliveCount = gameState.balls.length;
+  const isRunning = gameState.phase === 'running';
+  const isPaused = gameState.phase === 'paused';
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 dark:from-gray-900 dark:to-gray-800 transition-colors">
-      <ThemeToggle
-        darkMode={settings.darkMode}
-        onToggle={() => handleSettingsChange({ darkMode: !settings.darkMode })}
-      />
-
-      <div className="container mx-auto px-4 py-8 max-w-7xl">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 dark:from-gray-900 dark:to-gray-800 p-4">
+      <div className="container mx-auto max-w-7xl">
         <header className="text-center mb-8">
           <h1 className="text-5xl font-bold text-gray-800 dark:text-white mb-2">
             🎲 구슬 룰렛
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            10~1000명 이상을 빠르고 공정하게 추첨하는 재미있는 룰렛
+            물리 기반 공정한 추첨 시스템
           </p>
         </header>
 
-        {/* Input and Controls */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <ParticipantInput
-            value={inputText}
-            onChange={setInputText}
-            onParse={handleParse}
-            disabled={isRunning}
-          />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Input Panel */}
+          <div className="lg:col-span-1">
+            <InputPanel
+              onCandidatesChange={setCandidates}
+              disabled={isRunning}
+            />
+          </div>
 
-          <ControlPanel
-            isRunning={isRunning}
-            isPaused={isPaused}
-            canSkip={canSkip}
-            remainingCount={activeCount}
-            settings={settings}
-            onStart={handleStart}
-            onPause={handlePause}
-            onSkip={handleSkip}
-            onReset={handleReset}
-            onShuffle={handleShuffle}
-            onSettingsChange={handleSettingsChange}
-          />
+          {/* Canvas and Controls */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Canvas */}
+            <div className="bg-gray-900 rounded-lg overflow-hidden shadow-xl">
+              <canvas
+                ref={canvasRef}
+                className="w-full h-[600px]"
+              />
+            </div>
+
+            {/* Controls */}
+            <Controls
+              isRunning={isRunning}
+              isPaused={isPaused}
+              aliveCount={aliveCount}
+              phase={gameState.currentPhase}
+              candidatePreview={candidatePreview}
+              onStart={handleStart}
+              onPause={handlePause}
+              onReset={handleReset}
+              onShuffle={handleShuffle}
+              onJump={handleJump}
+              onDownload={handleDownload}
+              onTogglePreview={handleTogglePreview}
+            />
+          </div>
         </div>
 
-        {/* Marble Display with Rankings */}
-        <MarbleDisplay
-          participants={participants}
-          highlightedIndex={highlightedIndex}
-          mapType={settings.mapType}
-        />
-
         {/* Winner Display */}
-        {winner && (
+        {gameState.winner && (
           <div className="mt-8 text-center">
-            <div className="inline-block bg-gradient-to-r from-yellow-400 to-orange-500 text-white px-8 py-4 rounded-lg shadow-lg">
-              <p className="text-sm font-semibold mb-1">🏆 당첨자 🏆</p>
-              <p className="text-3xl font-bold">{winner.name}</p>
+            <div className="inline-block bg-gradient-to-r from-yellow-400 to-orange-500 text-white px-12 py-6 rounded-2xl shadow-2xl">
+              <h2 className="text-3xl font-bold mb-2">🏆 우승자 🏆</h2>
+              <p className="text-4xl font-bold">{gameState.winner.name}</p>
             </div>
           </div>
         )}
-      </div>
 
-      {/* Effects Overlay */}
-      <EffectsOverlay
-        show={showWinner}
-        effectType={settings.effectType}
-        winnerName={winner?.name || ''}
-      />
+        {/* History */}
+        <HistoryPanel />
+      </div>
     </div>
   );
 }
 
-export default App;
+function HistoryPanel() {
+  const [history, setHistory] = useState<any[]>([]);
+
+  useEffect(() => {
+    const saved = localStorage.getItem('roulette-history');
+    if (saved) {
+      try {
+        setHistory(JSON.parse(saved));
+      } catch (error) {
+        console.error('Failed to load history:', error);
+      }
+    }
+  }, []);
+
+  if (history.length === 0) return null;
+
+  return (
+    <div className="mt-8 bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6">
+      <h3 className="text-lg font-bold text-gray-800 dark:text-white mb-4">
+        최근 결과 (최대 20개)
+      </h3>
+      <div className="space-y-2">
+        {history.slice(0, 20).map((entry, idx) => (
+          <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded">
+            <span className="text-sm text-gray-600 dark:text-gray-400">
+              {new Date(entry.timestamp).toLocaleString('ko-KR')}
+            </span>
+            <span className="font-semibold text-gray-800 dark:text-white">
+              {entry.winner}
+            </span>
+            <span className="text-xs text-gray-500 dark:text-gray-400">
+              구슬: {entry.totalBalls}개
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function OverlayRoute() {
+  const [searchParams] = useSearchParams();
+  const transparent = searchParams.get('transparent') === '1';
+
+  return <OverlayView transparent={transparent} />;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<MainView />} />
+        <Route path="/overlay" element={<OverlayRoute />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+function saveToHistory(winner: string, seed: number, totalBalls: number) {
+  const entry = {
+    timestamp: Date.now(),
+    winner,
+    seed,
+    totalBalls,
+  };
+
+  const saved = localStorage.getItem('roulette-history');
+  const history = saved ? JSON.parse(saved) : [];
+  history.unshift(entry);
+
+  // Keep only last 20
+  const trimmed = history.slice(0, 20);
+  localStorage.setItem('roulette-history', JSON.stringify(trimmed));
+}
