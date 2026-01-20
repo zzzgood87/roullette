@@ -193,41 +193,36 @@ function App() {
           </p>
         </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column - Input */}
-          <div className="lg:col-span-1">
-            <ParticipantInput
-              value={inputText}
-              onChange={setInputText}
-              onParse={handleParse}
-              disabled={isRunning}
-            />
-          </div>
+        {/* Input and Controls */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+          <ParticipantInput
+            value={inputText}
+            onChange={setInputText}
+            onParse={handleParse}
+            disabled={isRunning}
+          />
 
-          {/* Middle Column - Display */}
-          <div className="lg:col-span-2 space-y-6">
-            <MarbleDisplay
-              participants={participants}
-              highlightedIndex={highlightedIndex}
-              mapType={settings.mapType}
-            />
-
-            {/* Control Panel */}
-            <ControlPanel
-              isRunning={isRunning}
-              isPaused={isPaused}
-              canSkip={canSkip}
-              remainingCount={activeCount}
-              settings={settings}
-              onStart={handleStart}
-              onPause={handlePause}
-              onSkip={handleSkip}
-              onReset={handleReset}
-              onShuffle={handleShuffle}
-              onSettingsChange={handleSettingsChange}
-            />
-          </div>
+          <ControlPanel
+            isRunning={isRunning}
+            isPaused={isPaused}
+            canSkip={canSkip}
+            remainingCount={activeCount}
+            settings={settings}
+            onStart={handleStart}
+            onPause={handlePause}
+            onSkip={handleSkip}
+            onReset={handleReset}
+            onShuffle={handleShuffle}
+            onSettingsChange={handleSettingsChange}
+          />
         </div>
+
+        {/* Marble Display with Rankings */}
+        <MarbleDisplay
+          participants={participants}
+          highlightedIndex={highlightedIndex}
+          mapType={settings.mapType}
+        />
 
         {/* Winner Display */}
         {winner && (
