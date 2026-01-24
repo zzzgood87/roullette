@@ -1,28 +1,13 @@
-export interface Participant {
+export interface RouletteItem {
   id: string;
-  name: string;
-  weight: number;
-  count: number;
-  eliminated: boolean;
+  label: string;
   color: string;
 }
 
-export type MapType = 'classic' | 'space' | 'ocean' | 'forest' | 'sunset' | 'neon';
-
-export interface RouletteSettings {
-  skipToRemaining: number;
-  animationSpeed: 'slow' | 'medium' | 'fast';
-  effectType: 'confetti' | 'fireworks' | 'sparkles' | 'none';
-  darkMode: boolean;
-  autoSave: boolean;
-  mapType: MapType;
-}
-
-export interface RouletteState {
-  participants: Participant[];
-  isRunning: boolean;
-  isPaused: boolean;
-  currentRound: number;
-  totalRounds: number;
-  winner: Participant | null;
+export interface SpinState {
+  isSpinning: boolean;
+  currentRotation: number;
+  targetRotation: number;
+  velocity: number;
+  winner: RouletteItem | null;
 }
